@@ -1,0 +1,5 @@
+[2026-06-07 17:54:53,678] WARNING in init: File `./database/arcaea_log.db` is missing.
+[2026-06-07 17:54:53,714] WARNING in init: File `./database/arcaea_database_deleted.db` is missing.
+[2026-06-07 17:55:21,362] ERROR in _internal: 127.0.0.1 - - [07/Jun/2026 17:55:21] Request timed out: TimeoutError('timed out')
+[2026-06-07 19:23:20,889] ERROR in _internal: 127.0.0.1 - - [07/Jun/2026 19:23:20] Request timed out: TimeoutError('timed out')
+[2026-06-07 19:23:20,942] ERROR in _internal: 127.0.0.1 - - [07/Jun/2026 19:23:20] Request timed out: TimeoutError('timed out')
