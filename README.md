@@ -1,5 +1,9 @@
 # Arcaea Moli 私服 - 备份说明
 
+## 关于协议
+
+This project was initially licensed under the MIT License while it remained a private repository. From the moment it was made public, it has strictly adhered to the terms of the [GPLv3 License](https://choosealicense.com/licenses/gpl-3.0/). For more information, please refer to the official GPLv3 website.
+
 ## 目录结构
 
 ```
