@@ -52,3 +52,9 @@ reference/           # 参考资源
 2. 客户端安装 patched APK
 3. 模拟器设置 hosts: 192.168.31.250 arcapi-v3.lowiro.com / auth.lowiro.com
 4. 登录即注册，任意用户名密码
+
+## 感谢
+1, https://github.com/Lost-MSth/Arcaea-server (base)
+
+## todo
+1. 使用kt或rust重新实现核心底层代码
