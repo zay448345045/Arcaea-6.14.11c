@@ -1,29 +1,59 @@
-# log files
-*.log
-*.log.*
+# Build artifacts
+*.class
+*.o
+*.obj
+*.dex
 
-# SSL cert
-*.pem
-*.key
-
-# sqlite3 database
-*.db
-*.db.bak*
-
-# Byte-compiled / optimized / DLL files
+# Python cache
 __pycache__/
-*.py[cod]
-*$py.class
+*.pyc
+*.pyo
 
-# setting/config files
-latest version/config/
-latest version/config.py
+# NDK build intermediates
+patch/moli_log/build/
+patch/moli_log/dex_out/
+patch/moli_log/libs/
+patch/moli_log/obj/
+patch/moli_log/smali_out/
+patch/moli_log/backup/
 
-# song data
-latest version/database/songs/
-latest version/database/bundle/
+# Sensitive config (use .example versions instead)
+server/config.py
+patch/release/config.yaml
 
-!latest version/database/bundle/README.md
+# TLS certificates and keys
+*.key
+*.pem
 
-# backup
-latest version/database/backup/
+# Databases
+*.db
+
+# Server logs
+server/log/
+
+# Reference and temp directories (not for release)
+reference/
+temp/
+Arcaea_patched/
+Arcaea_verify/
+
+# Root-level APK files (release/ APKs are tracked separately)
+/*.apk
+/*.idsig
+
+# IDE
+.trae/
+.idea/
+*.iml
+.vscode/
+
+# Debug files
+crash*.txt
+judgment_analysis*.txt
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Backup files
+*.bak

@@ -1,64 +1,267 @@
-# Arcaea Moli 私服 - 备份说明
+# Arcaea MoliPatch
 
-## 关于协议
+[中文](#中文) | [English](#english)
 
-This project was initially licensed under the MIT License while it remained a private repository. From the moment it was made public, it has strictly adhered to the terms of the [GPLv3 License](https://choosealicense.com/licenses/gpl-3.0/). For more information, please refer to the official GPLv3 website.
+---
 
-## 目录结构
+## 中文
+
+Arcaea 6.14.11c 私服 + MOD 补丁工具
+
+### 免责声明
+
+本项目仅供学习研究目的，禁止用于任何商业用途。使用本项目所产生的一切后果由使用者自行承担。
+
+### MOD 功能警告
+
+**MOD 功能（Auto Play、Wallhack 等）仍在测试阶段，不建议启用。** 启用可能导致游戏异常、崩溃或数据损坏。
+
+### 悬浮窗权限
+
+安装 Patch 后的 APK 后，需要**手动授予**悬浮窗权限：
+
+> 设置 → 应用 → Arcaea → 悬浮窗权限 → 开启
+
+如果未授予悬浮窗权限，MoliLog 浮窗将无法显示。
+
+### 服务端致谢
+
+服务端源代码基于 [Lost-MSth/Arcaea-server](https://github.com/Lost-MSth/Arcaea-server)（11 个月前的提交）改动而来，已适配支持 Arcaea 6.14.11c 最新版本。
+
+### 功能列表
+
+#### 服务端
+- 登录即注册
+- 全角色 / 歌曲 / 场景解锁
+- Web 管理后台
+- Link Play 联机支持
+- 礼物 / 兑换码系统
+- 世界模式
+
+#### 客户端 Patch
+- SSL Pinning 绕过（Native + Java 双层）
+- URL 重定向至私服
+- MoliLog 悬浮窗（MOD 控制 + 日志查看）
+
+#### MOD 功能
+| 功能 | 说明 | 状态 |
+|------|------|------|
+| Billing Bypass | 绕过支付验证 | 稳定 |
+| High FPS | 高帧率模式 | 稳定 |
+| Keep Awake | 屏幕常亮 | 稳定 |
+| Device Spoof | 设备 ID 伪装 | 稳定 |
+| Version Spoof | 版本号伪装 | 稳定 |
+| Token Copy | OAuth Token 复制到剪贴板 | 稳定 |
+| Wallhack | 透视（OpenGL Hook） | 实验性 |
+| Auto Play | 自动演奏 | 测试中 |
+
+### 快速开始
+
+#### 1. 部署服务端
+
+```bash
+cd server
+pip install -r requirements.txt
+# 复制并编辑配置文件
+copy config.example.py config.py
+# 编辑 config.py，设置 HOST、PORT、GAME_API_PREFIX 等
+# 注意：GAME_API_PREFIX 需设置为 /steeptennis/40
+python main.py
+```
+
+如需 HTTPS，使用 `patch/gen_cert.py` 生成自签名证书，并在 `config.py` 中配置 `SSL_CERT` 和 `SSL_KEY`。
+
+#### 2. Patch 客户端 APK
+
+```bash
+cd patch/release
+# 复制并编辑配置文件
+copy config.example.yaml config.yaml
+# 编辑 config.yaml，设置服务器地址、APK 路径等
+python moli_patch.py
+```
+
+配置说明：
+- `api_host`：API 服务器地址（最长 19 字节）
+- `auth_host`：认证服务器地址（最长 14 字节）
+- `build_mode`：`prebuilt`（使用预编译 SO）或 `build`（从源码编译，需 NDK）
+- 签名密钥库密码：`moli123456`
+
+#### 3. 安装并授权
+
+```bash
+adb install -r Arcaea_6.14.11c_moli_patched.apk
+# 手动授予悬浮窗权限
+adb shell pm grant moe.low.arc android.permission.SYSTEM_ALERT_WINDOW
+```
+
+### 项目结构
 
 ```
-server/              # 服务端源码（Python + Flask + SQLite）
-  config.py          # 服务端配置（API前缀、SSL、端口等）
-  main.py            # 入口文件
-  server.pem/key     # SSL 自签证书
-  api/               # Web API 模块
-  core/              # 核心逻辑（用户、分数、角色等）
-  database/          # 数据库初始化脚本和歌曲数据
-  linkplay_server/   # 联机服务器
-  server/            # Flask 蓝图路由
-  web/               # Web 管理后台
-  templates/         # HTML 模板
-
-patch/               # 客户端 Patch 相关
-  Arcaea_6.14.11c_moli_patched.apk  # 已签名的 Patched APK
-  moli_release.jks   # APK 签名密钥库（密码: moli123456）
-  apktool.jar        # APK 反编译工具
-  scripts/           # Patch 脚本
-    patch_urls.py    # 替换 .so 中的域名
-    patch_ssl_bypass.py  # Patch native SSL 验证函数
-    gen_cert.py      # 生成自签 SSL 证书
-  apk_patched/       # Patch 产物（关键修改文件）
-    smali_classes2/  # Java 层 SSL Pinning 绕过
-    lib/arm64-v8a/   # Native 层 URL 替换 + SSL bypass
-
-reference/           # 参考资源
-  Arcaea_6.14.11c.apk  # 原始 APK
-  jadx/              # Java 反编译参考
-  libcocos2dcpp-so/  # Native .so 字符串/导出参考
-  ida/               # IDA 反编译参考
+├── server/                 # 服务端源代码（基于 Arcaea-server 改动）
+│   ├── api/                # API 路由层
+│   ├── core/               # 核心业务逻辑
+│   ├── server/             # 服务器路由处理
+│   ├── linkplay_server/    # Link Play 联机服务器
+│   ├── web/                # Web 管理后台
+│   ├── templates/          # HTML 模板
+│   ├── database/           # 数据库初始化及歌曲数据
+│   └── config.example.py   # 配置模板
+├── patch/                  # Patch 工具和源码
+│   ├── moli_log/           # MoliLog 模块
+│   │   ├── moli_log_source.zip  # SO 源码（C/Java/Makefile/Stubs）
+│   │   └── prebuilt/       # 预编译 libmoli_log.so
+│   ├── release/            # Patch 脚本和配置
+│   │   ├── moli_patch.py   # 一键 Patch 主脚本
+│   │   └── config.example.yaml
+│   ├── build-tools/        # Android 构建工具（zipalign, d8, apksigner）
+│   ├── apktool.jar         # APK 反编译/重编译
+│   ├── baksmali.jar        # DEX 反汇编
+│   ├── gen_cert.py         # TLS 证书生成
+│   └── moli_release.jks    # APK 签名密钥库
+├── release/                # Patch 成品
+│   ├── Arcaea_6.14.11c_moli_patched.apk
+│   └── Arcaea_6.14.11c_moli_patched.apk.sha256
+└── .github/                # Issue 模板
 ```
 
-## 关键修改
+### 贡献
 
-### 服务端
-- config.py: GAME_API_PREFIX = ['/', '/steeptennis/40', '/arghena/71', '/arghena/72']
-- config.py: ALLOW_APPVERSION = [] （关闭版本检查）
-- server/auth.py: 登录即注册（NoData 时自动创建账号）
-- core/user.py: set_name() 长度限制放宽到 1-128
+- 有问题或 Bug 请提 [Issues](../../issues)
+- 代码贡献请走 [Pull Request](../../pulls)
 
-### 客户端
-- Cocos2dxHttpURLConnection.smali: setVerifySSL -> return-void, verifySSLPins -> return 1
-- libcocos2dcpp.so: arcapi-v3.lowiro.com -> 192.168.31.250, auth.lowiro.com -> 192.168.31.250
-- libcocos2dcpp.so: SSL_CTX_set_verify/SSL_set_verify -> RET, X509_verify_cert -> return 1
+### License
 
-## 部署步骤
-1. 启动服务端: cd server && pip install -r requirements.txt && python main.py
-2. 客户端安装 patched APK
-3. 模拟器设置 hosts: 192.168.31.250 arcapi-v3.lowiro.com / auth.lowiro.com
-4. 登录即注册，任意用户名密码
+MIT License - Copyright (c) 2024 Lost-MSth, 2026 Moli
 
-## 感谢
-1, https://github.com/Lost-MSth/Arcaea-server (base)
+---
 
-## todo
-1. 使用kt或rust重新实现核心底层代码
+## English
+
+Arcaea 6.14.11c private server + MOD patch toolkit
+
+### Disclaimer
+
+This project is for educational and research purposes only. Commercial use is prohibited. Users are solely responsible for any consequences arising from the use of this project.
+
+### MOD Feature Warning
+
+**MOD features (Auto Play, Wallhack, etc.) are still in testing and NOT recommended to enable.** Enabling them may cause game anomalies, crashes, or data corruption.
+
+### Overlay Permission
+
+After installing the patched APK, you must **manually grant** the overlay permission:
+
+> Settings → Apps → Arcaea → Display over other apps → Allow
+
+Without this permission, the MoliLog overlay will not be visible.
+
+### Server Acknowledgement
+
+The server source code is based on [Lost-MSth/Arcaea-server](https://github.com/Lost-MSth/Arcaea-server) (commit from 11 months ago), modified to support Arcaea 6.14.11c (latest version).
+
+### Features
+
+#### Server
+- Auto-register on login
+- Full character / song / scenery unlock
+- Web admin panel
+- Link Play multiplayer support
+- Present / redeem code system
+- World mode
+
+#### Client Patch
+- SSL Pinning bypass (Native + Java dual-layer)
+- URL redirection to private server
+- MoliLog floating overlay (MOD controls + log viewer)
+
+#### MOD Features
+| Feature | Description | Status |
+|---------|-------------|--------|
+| Billing Bypass | Bypass payment verification | Stable |
+| High FPS | High frame rate mode | Stable |
+| Keep Awake | Keep screen awake | Stable |
+| Device Spoof | Spoof device ID | Stable |
+| Version Spoof | Spoof app version | Stable |
+| Token Copy | Copy OAuth token to clipboard | Stable |
+| Wallhack | See-through (OpenGL Hook) | Experimental |
+| Auto Play | Auto play | Testing |
+
+### Quick Start
+
+#### 1. Deploy Server
+
+```bash
+cd server
+pip install -r requirements.txt
+# Copy and edit config
+copy config.example.py config.py
+# Edit config.py: set HOST, PORT, GAME_API_PREFIX, etc.
+# Note: GAME_API_PREFIX must be set to /steeptennis/40
+python main.py
+```
+
+For HTTPS, use `patch/gen_cert.py` to generate a self-signed certificate, and configure `SSL_CERT` and `SSL_KEY` in `config.py`.
+
+#### 2. Patch Client APK
+
+```bash
+cd patch/release
+# Copy and edit config
+copy config.example.yaml config.yaml
+# Edit config.yaml: set server address, APK path, etc.
+python moli_patch.py
+```
+
+Configuration notes:
+- `api_host`: API server address (max 19 bytes)
+- `auth_host`: Auth server address (max 14 bytes)
+- `build_mode`: `prebuilt` (use prebuilt SO) or `build` (compile from source, requires NDK)
+- Signing keystore password: `moli123456`
+
+#### 3. Install and Grant Permission
+
+```bash
+adb install -r Arcaea_6.14.11c_moli_patched.apk
+# Manually grant overlay permission
+adb shell pm grant moe.low.arc android.permission.SYSTEM_ALERT_WINDOW
+```
+
+### Project Structure
+
+```
+├── server/                 # Server source code (based on Arcaea-server)
+│   ├── api/                # API routing layer
+│   ├── core/               # Core business logic
+│   ├── server/             # Server route handlers
+│   ├── linkplay_server/    # Link Play multiplayer server
+│   ├── web/                # Web admin panel
+│   ├── templates/          # HTML templates
+│   ├── database/           # Database init and song data
+│   └── config.example.py   # Config template
+├── patch/                  # Patch tools and source
+│   ├── moli_log/           # MoliLog module
+│   │   ├── moli_log_source.zip  # SO source (C/Java/Makefile/Stubs)
+│   │   └── prebuilt/       # Prebuilt libmoli_log.so
+│   ├── release/            # Patch script and config
+│   │   ├── moli_patch.py   # One-click patch script
+│   │   └── config.example.yaml
+│   ├── build-tools/        # Android build tools (zipalign, d8, apksigner)
+│   ├── apktool.jar         # APK decompile/recompile
+│   ├── baksmali.jar        # DEX disassembler
+│   ├── gen_cert.py         # TLS certificate generator
+│   └── moli_release.jks    # APK signing keystore
+├── release/                # Patch release
+│   ├── Arcaea_6.14.11c_moli_patched.apk
+│   └── Arcaea_6.14.11c_moli_patched.apk.sha256
+└── .github/                # Issue templates
+```
+
+### Contributing
+
+- Report bugs or ask questions via [Issues](../../issues)
+- Code contributions via [Pull Request](../../pulls)
+
+### License
+
+MIT License - Copyright (c) 2024 Lost-MSth, 2026 Moli
