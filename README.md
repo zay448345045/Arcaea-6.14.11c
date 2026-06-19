@@ -266,4 +266,4 @@ adb shell pm grant moe.low.arc android.permission.SYSTEM_ALERT_WINDOW
 
 ### License
 
-MIT License - Copyright (c) 2024 Lost-MSth, 2026 Moli
+GPLv2 License - Copyright (c) 2024 Lost-MSth, 2026 Moli
