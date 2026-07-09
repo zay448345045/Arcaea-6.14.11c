@@ -49,18 +49,6 @@ Arcaea 6.14.11c 私服 + MOD 补丁工具
 - URL 重定向至私服
 - MoliLog 悬浮窗（MOD 控制 + 日志查看）
 
-#### MOD 功能
-| 功能 | 说明 | 状态 |
-|------|------|------|
-| Billing Bypass | 绕过支付验证 | 稳定 |
-| High FPS | 高帧率模式 | 稳定 |
-| Keep Awake | 屏幕常亮 | 稳定 |
-| Device Spoof | 设备 ID 伪装 | 稳定 |
-| Version Spoof | 版本号伪装 | 稳定 |
-| Token Copy | OAuth Token 复制到剪贴板 | 稳定 |
-| Wallhack | 透视（OpenGL Hook） | 实验性 |
-| Auto Play | 自动演奏 | 测试中 |
-
 ### 快速开始
 
 #### 1. 部署服务端
