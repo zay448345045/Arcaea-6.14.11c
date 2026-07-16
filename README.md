@@ -163,7 +163,7 @@ The server source code is based on [Lost-MSth/Arcaea-server](https://github.com/
 - Link Play multiplayer support
 - Present / redeem code system
 - World mode
-
+[![Total Downloads](https://img.shields.io/github/downloads/Moli13337/Arcaea-6.14.11c/total?style=for-the-badge&color=2ea44f&logo=github)](https://github.com/Moli13337/Arcaea-6.14.11c/releases)
 #### Client Patch
 - SSL Pinning bypass (Native + Java dual-layer)
 - URL redirection to private server
