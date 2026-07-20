@@ -614,21 +614,11 @@ public class MoliLogOverlay {
     }
 
     private static void toggleWallhack() {
-        wallhackEnabled = !wallhackEnabled;
-        saveBool("wallhack", wallhackEnabled);
-        nativeSetWallhack(wallhackEnabled);
-        btnWallhack.setText("Wallhack: " + (wallhackEnabled ? "ON" : "OFF"));
-        btnWallhack.setBackgroundColor(wallhackEnabled ? 0x4400AA00 : 0x33333333);
-        appendLog("[MOD] Wallhack " + (wallhackEnabled ? "enabled" : "disabled"));
+        appendLog("[MOD] Wallhack: unavailable in this build (offsets not verified)");
     }
 
     private static void toggleAutoPlay() {
-        autoPlayEnabled = !autoPlayEnabled;
-        saveBool("auto_play", autoPlayEnabled);
-        nativeSetPureJudge(autoPlayEnabled);
-        btnAutoPlay.setText("Auto Play: " + (autoPlayEnabled ? "ON" : "OFF"));
-        btnAutoPlay.setBackgroundColor(autoPlayEnabled ? 0x4400AA00 : 0x33333333);
-        appendLog("[MOD] Auto Play " + (autoPlayEnabled ? "enabled" : "disabled"));
+        appendLog("[MOD] Auto Play: unavailable in this build (offsets not verified)");
     }
 
     public static void appendLogWithArg(String prefix, String arg) {
