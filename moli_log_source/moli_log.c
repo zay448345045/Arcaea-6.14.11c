@@ -411,8 +411,8 @@ static void hook_glBlendFunc(GLenum sfactor, GLenum dfactor) {
 }
 
 JNIEXPORT void Java_low_moe_MoliLogOverlay_nativeSetWallhack(JNIEnv *env, jclass cls, jboolean enabled) {
-    wallhack_enabled = enabled ? 1 : 0;
-    LOGI("Wallhack %s", wallhack_enabled ? "enabled" : "disabled");
+    LOGW("Wallhack: disabled in this build (offsets not verified for current game version)");
+    wallhack_enabled = 0;
 }
 
 static void patch_threshold(void *addr, double d_val, float f_val, int is_double) {
@@ -521,55 +521,8 @@ static void note_update_hook(void *note_obj, float dt) {
 }
 
 JNIEXPORT void Java_low_moe_MoliLogOverlay_nativeSetPureJudge(JNIEnv *env, jclass cls, jboolean enabled) {
-    void *base = get_module_base("libcocos2dcpp.so");
-    if (!base) { LOGE("AutoPlay: base not found"); return; }
-
-    if (enabled && !auto_play_enabled) {
-        if (!touches_begin_func) {
-            touches_begin_func = (void (*)(int,float,float,float,long))
-                dlsym(RTLD_DEFAULT, "Java_org_cocos2dx_lib_Cocos2dxRenderer_nativeTouchesBegin");
-        }
-        if (!touches_end_func) {
-            touches_end_func = (void (*)(int,float,float,float,long))
-                dlsym(RTLD_DEFAULT, "Java_org_cocos2dx_lib_Cocos2dxRenderer_nativeTouchesEnd");
-        }
-        if (!touches_begin_func || !touches_end_func) {
-            LOGE("AutoPlay: touch functions not found (begin=%p end=%p)", touches_begin_func, touches_end_func);
-            return;
-        }
-
-        void *target = (uint8_t*)base + NOTE_UPDATE_FUNC_OFF;
-        if (install_inline_hook(target, note_update_hook, &note_update_trampoline) != 0) {
-            LOGE("AutoPlay: inline hook failed");
-            return;
-        }
-
-        patch_threshold((uint8_t*)base + PURE_THRESH_D_OFF, 10.0, 0, 1);
-        patch_threshold((uint8_t*)base + FAR_THRESH_D_OFF, 10.0, 0, 1);
-        patch_threshold((uint8_t*)base + LOST_THRESH_D_OFF, 10.0, 0, 1);
-        patch_threshold((uint8_t*)base + PURE_THRESH_F_OFF, 0, 10.0f, 0);
-        patch_threshold((uint8_t*)base + FAR_THRESH_F_OFF, 0, 10.0f, 0);
-        patch_threshold((uint8_t*)base + LOST_THRESH_F_OFF, 0, 10.0f, 0);
-
-        auto_play_enabled = 1;
-        LOGI("AutoPlay: enabled (screen=%.0fx%.0f)", screen_w, screen_h);
-    } else if (!enabled && auto_play_enabled) {
-        if (note_update_trampoline) {
-            void *target = (uint8_t*)base + NOTE_UPDATE_FUNC_OFF;
-            remove_inline_hook(target, note_update_trampoline);
-            note_update_trampoline = NULL;
-        }
-
-        patch_threshold((uint8_t*)base + PURE_THRESH_D_OFF, 0.05, 0, 1);
-        patch_threshold((uint8_t*)base + FAR_THRESH_D_OFF, 0.1, 0, 1);
-        patch_threshold((uint8_t*)base + LOST_THRESH_D_OFF, 0.2, 0, 1);
-        patch_threshold((uint8_t*)base + PURE_THRESH_F_OFF, 0, 0.05f, 0);
-        patch_threshold((uint8_t*)base + FAR_THRESH_F_OFF, 0, 0.1f, 0);
-        patch_threshold((uint8_t*)base + LOST_THRESH_F_OFF, 0, 0.15f, 0);
-
-        auto_play_enabled = 0;
-        LOGI("AutoPlay: disabled");
-    }
+    LOGW("AutoPlay: disabled in this build (offsets not verified for current game version)");
+    auto_play_enabled = 0;
 }
 
 JNIEXPORT void Java_low_moe_MoliLogOverlay_nativeSetScreenSize(JNIEnv *env, jclass cls, jint width, jint height) {
