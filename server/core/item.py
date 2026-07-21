@@ -218,18 +218,14 @@ class Memory(UserItem):
             raise NoData('The ticket of the user is null.')
 
 
-class Fragment(UserItem):
+class Fragment(PositiveItem):
     item_type = 'fragment'
 
     def __init__(self, c=None, amount=0) -> None:
-        super().__init__()
-        self.c = c
+        super().__init__(c)
         self.is_available = True
         self.item_id = self.item_type
         self.amount = amount
-
-    def user_claim_item(self, user):
-        pass
 
     def __str__(self) -> str:
         return 'fragment' + str(self.amount)
@@ -445,7 +441,13 @@ class UserItemList:
         '''
             根据item_type搜索用户的item
         '''
-        if Config.WORLD_SONG_FULL_UNLOCK and item_type == 'world_song' or Config.WORLD_SCENERY_FULL_UNLOCK and item_type == 'world_unlock':
+        full_unlock = (
+            (Config.WORLD_SONG_FULL_UNLOCK and item_type == 'world_song') or
+            (Config.WORLD_SCENERY_FULL_UNLOCK and item_type == 'world_unlock') or
+            (Config.PACK_FULL_UNLOCK and item_type == 'pack') or
+            (Config.SINGLE_FULL_UNLOCK and item_type == 'single')
+        )
+        if full_unlock:
             self.c.execute(
                 '''select item_id from item where type=?''', (item_type,))
         else:

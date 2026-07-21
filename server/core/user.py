@@ -166,6 +166,9 @@ class UserRegister(User):
         values(:user_id, :name, :password, :join_date, :user_code, 0, 0, 0, 0, 0, 0, -1, 0, '', :memories, 0, :email)
         ''', {'user_code': self.user_code, 'user_id': self.user_id, 'join_date': now, 'name': self.name, 'password': self.hash_pwd, 'memories': Config.DEFAULT_MEMORIES, 'email': self.email})
 
+        self.c.execute('''insert or ignore into user_item values(?, 'fragment', 'fragment', ?)''',
+                       (self.user_id, Config.DEFAULT_FRAGMENT))
+
 
 class UserLogin(User):
     # 密码和token的加密方式为 SHA-256
@@ -358,6 +361,13 @@ class UserInfo(User):
         return self.__cores
 
     @property
+    def fragment(self) -> int:
+        x = UserItemList(self.c, self).select_from_type('fragment')
+        if not x.items:
+            return 0
+        return x.items[0].amount
+
+    @property
     def singles(self) -> list:
         if self.__singles is None:
             x = UserItemList(self.c, self).select_from_type('single')
@@ -545,6 +555,7 @@ class UserInfo(User):
             "packs": self.packs,
             "characters": character_list,
             "cores": self.cores,
+            "fragment": self.fragment,
             "recent_score": self.recent_score_list,
             "max_friend": Constant.MAX_FRIEND_COUNT,
             "rating": self.rating_ptt,

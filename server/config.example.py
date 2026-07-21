@@ -259,3 +259,33 @@ class Config():
     '''
     --------------------
     '''
+
+    '''
+    --------------------
+    是否全解锁曲包
+    If unlocking all song packs is enabled
+    '''
+    PACK_FULL_UNLOCK = True
+    '''
+    --------------------
+    '''
+
+    '''
+    --------------------
+    是否全解锁单曲
+    If unlocking all singles is enabled
+    '''
+    SINGLE_FULL_UNLOCK = True
+    '''
+    --------------------
+    '''
+
+    '''
+    --------------------
+    注册时默认残片数量
+    Default fragment amount on registration
+    '''
+    DEFAULT_FRAGMENT = 114514
+    '''
+    --------------------
+    '''

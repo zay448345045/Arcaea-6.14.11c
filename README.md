@@ -1,5 +1,8 @@
 # Arcaea MoliPatch
 
+![](./pic/1.png)
+![](./pic/2.png)
+
 [中文](#中文) | [English](#english)
 
 ---

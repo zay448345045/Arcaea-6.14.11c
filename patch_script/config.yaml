@@ -1,0 +1,85 @@
+# 输入 APK 路径 / Input APK path
+# 原始 Arcaea APK 文件路径 / Path to the original Arcaea APK
+input_apk: "D:\\GamePS\\Arcaea\\NEW-THIS-ONE\\arcaea_6.15.0c.apk"
+
+# 输出 APK 文件名 / Output APK filename
+# Patch 后生成的 APK 文件名（保存在 release/ 目录）/ Output APK filename (saved in release/)
+output_apk: "arcaea_6.15.0c_moli_patched.apk"
+
+# 服务端配置 / Server configuration
+server:
+  # 游戏 API 主机 / Game API host
+  # 必须为 IPv4，长度 ≤ 19 字节 / Must be IPv4, max 19 bytes
+  api_host: "192.168.10.3"
+  # 认证主机 / Auth host
+  # 必须为 IPv4，长度 ≤ 14 字节 / Must be IPv4, max 14 bytes
+  auth_host: "192.168.10.3"
+
+# 自定义包名 / Custom package name
+# 修改后可与官方 APK 共存 / Allows coexistence with the official APK
+# 默认 moe.moli.arc，备选 moe.low.moli / Default moe.moli.arc, alternative moe.low.moli
+package:
+  name: "moe.moli.arc"
+
+# 自定义应用图标 / Custom app icon
+# 留空则保留官方图标 / Leave empty to keep the official icon
+# 支持 PNG/JPG，建议 512x512 PNG / Supports PNG/JPG, recommended 512x512 PNG
+icon:
+  path: ""
+
+# 签名配置 / Signing configuration
+signing:
+  keystore: "D:\\GamePS\\Arcaea\\tools\\moli_release.jks"
+  alias: "moli"
+  keystore_password: "moli123456"
+  key_password: "moli123456"
+
+# MoliLog 原生模块 / MoliLog native module
+moli_log:
+  # 编译模式 / Build mode
+  # prebuilt: 使用预编译 SO / Use prebuilt SO
+  # build: 现场编译（需要 NDK）/ Build on-the-fly (requires NDK)
+  build_mode: "build"
+  ndk_path: "D:\\AndroidSDK\\ndk\\28.0.13004108"
+  android_jar: "D:\\AndroidSDK\\platforms\\android-34\\android.jar"
+
+# 安装到设备 / Install to device
+install:
+  enabled: true
+  # 设备地址 / Device address
+  # 模拟器: 127.0.0.1:7555 (MuMu) / Emulator: 127.0.0.1:7555 (MuMu)
+  # USB 设备: 设备序列号 / USB device: serial number
+  device: "127.0.0.1:7555"
+
+# 终端 UI 选项 / Terminal UI options
+ui:
+  color: true
+  progress: true
+
+# 悬浮窗配置 / Overlay configuration
+overlay:
+  # 悬浮窗日志颜色 / Overlay log colors
+  # ARGB 十六进制格式 / ARGB hex format
+  colors:
+    net: "0xFF00FFFF"      # [NET]/[DNS] 青色 / cyan
+    ssl: "0xFFFFFF00"      # [SSL] 黄色 / yellow
+    jni: "0xFFFF00FF"      # [JNI]/[LIB] 品红 / magenta
+    mod: "0xFF00FF00"      # [MOD] 绿色 / green
+    act: "0xFF3399FF"      # [ACT] 蓝色 / blue
+    system: "0xFFFFFFFF"   # [MoliLog] 白色 / white
+    error: "0xFFFF4444"    # 错误 红色 / red
+
+  # 折叠态尺寸（dp）/ Collapsed size (dp)
+  collapsed_size: 64
+  # 展开态宽度（dp）/ Expanded width (dp)
+  expanded_width: 360
+  # 展开态高度（dp）/ Expanded height (dp)
+  expanded_height: 280
+  # 日志文字大小 / Log text size
+  log_text_size: 10
+  # 标题文字大小 / Title text size
+  title_text_size: 18
+  # 按钮文字大小 / Button text size
+  button_text_size: 14
+  # 最大日志行数 / Maximum log lines
+  max_lines: 500

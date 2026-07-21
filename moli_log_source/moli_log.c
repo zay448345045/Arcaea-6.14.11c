@@ -35,6 +35,9 @@ static int g_hooks_installed = 0;
 static volatile int wallhack_enabled = 0;
 static volatile int auto_play_enabled = 0;
 
+static char g_target_ip[64] = "192.168.10.3";
+static int g_redirect_enabled = 1;
+
 #define PURE_THRESH_D_OFF  0x55A810
 #define FAR_THRESH_D_OFF   0x55A840
 #define LOST_THRESH_D_OFF  0x5599F0
@@ -106,12 +109,20 @@ static int make_writable(void *addr, size_t size) {
     long page_size = sysconf(_SC_PAGESIZE);
     void *page_start = (void *)((long)addr & ~(page_size - 1));
     size_t page_count = ((long)addr + size - (long)page_start + page_size - 1) / page_size;
-    int ret = mprotect(page_start, page_count * page_size, PROT_READ | PROT_WRITE | PROT_EXEC);
+    // Try RW first (works for GOT/data pages; avoids W^X rejection on Android 15+)
+    int ret = mprotect(page_start, page_count * page_size, PROT_READ | PROT_WRITE);
     if (ret != 0) {
-        LOGE("mprotect RWX failed for %p size=%zu errno=%d", addr, size, errno);
+        // Fallback to RWX (needed for code pages in inline hooks)
+        ret = mprotect(page_start, page_count * page_size, PROT_READ | PROT_WRITE | PROT_EXEC);
+        if (ret != 0) {
+            LOGE("mprotect failed for %p size=%zu errno=%d", addr, size, errno);
+        }
     }
     return ret;
 }
+
+// Forward declaration for diagnostics in plt_hook
+static void send_to_overlay(const char *tag, const char *msg);
 
 static int plt_hook(void *module_base, const char *symbol_name, void *new_func, void **orig_func) {
     if (!module_base || !symbol_name || !new_func) return -1;
@@ -154,8 +165,10 @@ static int plt_hook(void *module_base, const char *symbol_name, void *new_func, 
     }
 
     if (!dynsym || !dynstr || !rela_plt || !rela_plt_size) {
-        LOGE("Failed to find dynamic entries for %s (sym=%p str=%p jmprel=%p sz=%zu)",
-             symbol_name, dynsym, dynstr, rela_plt, rela_plt_size);
+        char diag[256];
+        snprintf(diag, sizeof(diag), "plt_hook FAIL %s: no dyn entries sym=%p str=%p jmprel=%p sz=%zu",
+                 symbol_name, (void*)dynsym, (void*)dynstr, (void*)rela_plt, rela_plt_size);
+        send_to_overlay("N", diag);
         return -1;
     }
 
@@ -169,7 +182,10 @@ static int plt_hook(void *module_base, const char *symbol_name, void *new_func, 
             void **got_entry = (void **)((uint8_t *)module_base + rela_plt[i].r_offset);
 
             if (make_writable(got_entry, sizeof(void *)) != 0) {
-                LOGE("mprotect failed for %s at %p", symbol_name, got_entry);
+                char diag[256];
+                snprintf(diag, sizeof(diag), "plt_hook FAIL %s: mprotect errno=%d GOT=%p",
+                         symbol_name, errno, (void*)got_entry);
+                send_to_overlay("N", diag);
                 return -1;
             }
 
@@ -178,17 +194,28 @@ static int plt_hook(void *module_base, const char *symbol_name, void *new_func, 
             }
 
             *got_entry = new_func;
-            LOGI("PLT hook: %s -> %p (GOT: %p)", symbol_name, new_func, got_entry);
+            char diag[256];
+            snprintf(diag, sizeof(diag), "plt_hook OK %s -> %p (GOT=%p orig=%p)",
+                     symbol_name, new_func, (void*)got_entry, orig_func ? *orig_func : NULL);
+            send_to_overlay("N", diag);
             return 0;
         }
     }
 
-    LOGW("Symbol not found in .rela.plt: %s", symbol_name);
+    char diag[256];
+    snprintf(diag, sizeof(diag), "plt_hook FAIL %s: not in .rela.plt (%zu entries)", symbol_name, rela_count);
+    send_to_overlay("N", diag);
     return -1;
 }
 
 static void send_to_overlay(const char *tag, const char *msg) {
-    if (!g_jvm || !g_overlay_class || !g_append_log_method) return;
+    if (!g_jvm || !g_overlay_class || !g_append_log_method) {
+        // Log to logcat so we can diagnose via adb logcat
+        __android_log_print(ANDROID_LOG_WARN, "MoliLog",
+            "[send_to_overlay SKIP] jvm=%p class=%p method=%p msg=%.80s",
+            (void*)g_jvm, (void*)g_overlay_class, (void*)g_append_log_method, msg);
+        return;
+    }
 
     JNIEnv *env = NULL;
     int need_detach = 0;
@@ -207,6 +234,10 @@ static void send_to_overlay(const char *tag, const char *msg) {
     jstring j_log = (*env)->NewStringUTF(env, log_line);
     if (j_log) {
         (*env)->CallStaticVoidMethod(env, g_overlay_class, g_append_log_method, j_log);
+        if ((*env)->ExceptionCheck(env)) {
+            (*env)->ExceptionDescribe(env);
+            (*env)->ExceptionClear(env);
+        }
         (*env)->DeleteLocalRef(env, j_log);
     }
 
@@ -246,12 +277,30 @@ static int hook_android_log_print(int prio, const char *tag, const char *fmt, ..
 
 static int hook_connect(int sockfd, const struct sockaddr *addr, socklen_t addrlen) {
     char addr_str[64] = {0};
+    struct sockaddr_storage redirected;
+    const struct sockaddr *effective_addr = addr;
 
     if (addr->sa_family == AF_INET) {
         struct sockaddr_in *sin = (struct sockaddr_in *)addr;
         inet_ntop(AF_INET, &sin->sin_addr, addr_str, sizeof(addr_str));
+        int port = ntohs(sin->sin_port);
+
+        if (g_redirect_enabled && port == 443) {
+            struct in_addr srv;
+            if (inet_pton(AF_INET, g_target_ip, &srv) == 1) {
+                memcpy(&redirected, addr, sizeof(struct sockaddr_in));
+                ((struct sockaddr_in *)&redirected)->sin_addr = srv;
+                effective_addr = (struct sockaddr *)&redirected;
+                char msg[MAX_LOG_LEN];
+                snprintf(msg, sizeof(msg), "connect(%d) -> %s:%d [redirected -> %s:%d]",
+                         sockfd, addr_str, port, g_target_ip, port);
+                send_to_overlay("NET", msg);
+                LOGI("[NET] %s", msg);
+                return orig_connect ? orig_connect(sockfd, effective_addr, addrlen) : -1;
+            }
+        }
         char msg[MAX_LOG_LEN];
-        snprintf(msg, sizeof(msg), "connect(%d) -> %s:%d", sockfd, addr_str, ntohs(sin->sin_port));
+        snprintf(msg, sizeof(msg), "connect(%d) -> %s:%d", sockfd, addr_str, port);
         send_to_overlay("NET", msg);
         LOGI("[NET] %s", msg);
     } else if (addr->sa_family == AF_INET6) {
@@ -355,14 +404,26 @@ static void *hook_dlopen(const char *filename, int flags) {
 
 static int hook_getaddrinfo(const char *hostname, const char *servname,
                             const void *hints, void *res) {
-    if (hostname) {
+    const char *effective_host = hostname;
+    char redirect_msg[80] = {0};
+
+    if (g_redirect_enabled && hostname) {
+        if (strcmp(hostname, "auth.lowiro.com") == 0 ||
+            strcmp(hostname, "arcapi-v3.lowiro.com") == 0 ||
+            strcmp(hostname, "arcapi.lowiro.com") == 0 ||
+            strcmp(hostname, "arcaea.lowiro.com") == 0 ||
+            strcmp(hostname, "steeptennis.lowiro.com") == 0) {
+            effective_host = g_target_ip;
+            snprintf(redirect_msg, sizeof(redirect_msg), " [redirected -> %s]", g_target_ip);
+        }
         char msg[MAX_LOG_LEN];
-        snprintf(msg, sizeof(msg), "getaddrinfo(\"%s\")", hostname);
+        snprintf(msg, sizeof(msg), "getaddrinfo(\"%s\")%s", hostname, redirect_msg);
         send_to_overlay("DNS", msg);
         LOGI("[DNS] %s", msg);
     }
+
     if (orig_getaddrinfo) {
-        return orig_getaddrinfo(hostname, servname, hints, res);
+        return orig_getaddrinfo(effective_host, servname, hints, res);
     }
     return EAI_FAIL;
 }
@@ -411,8 +472,8 @@ static void hook_glBlendFunc(GLenum sfactor, GLenum dfactor) {
 }
 
 JNIEXPORT void Java_low_moe_MoliLogOverlay_nativeSetWallhack(JNIEnv *env, jclass cls, jboolean enabled) {
-    wallhack_enabled = enabled ? 1 : 0;
-    LOGI("Wallhack %s", wallhack_enabled ? "enabled" : "disabled");
+    LOGW("Wallhack: disabled in this build (offsets not verified for current game version)");
+    wallhack_enabled = 0;
 }
 
 static void patch_threshold(void *addr, double d_val, float f_val, int is_double) {
@@ -521,61 +582,24 @@ static void note_update_hook(void *note_obj, float dt) {
 }
 
 JNIEXPORT void Java_low_moe_MoliLogOverlay_nativeSetPureJudge(JNIEnv *env, jclass cls, jboolean enabled) {
-    void *base = get_module_base("libcocos2dcpp.so");
-    if (!base) { LOGE("AutoPlay: base not found"); return; }
-
-    if (enabled && !auto_play_enabled) {
-        if (!touches_begin_func) {
-            touches_begin_func = (void (*)(int,float,float,float,long))
-                dlsym(RTLD_DEFAULT, "Java_org_cocos2dx_lib_Cocos2dxRenderer_nativeTouchesBegin");
-        }
-        if (!touches_end_func) {
-            touches_end_func = (void (*)(int,float,float,float,long))
-                dlsym(RTLD_DEFAULT, "Java_org_cocos2dx_lib_Cocos2dxRenderer_nativeTouchesEnd");
-        }
-        if (!touches_begin_func || !touches_end_func) {
-            LOGE("AutoPlay: touch functions not found (begin=%p end=%p)", touches_begin_func, touches_end_func);
-            return;
-        }
-
-        void *target = (uint8_t*)base + NOTE_UPDATE_FUNC_OFF;
-        if (install_inline_hook(target, note_update_hook, &note_update_trampoline) != 0) {
-            LOGE("AutoPlay: inline hook failed");
-            return;
-        }
-
-        patch_threshold((uint8_t*)base + PURE_THRESH_D_OFF, 10.0, 0, 1);
-        patch_threshold((uint8_t*)base + FAR_THRESH_D_OFF, 10.0, 0, 1);
-        patch_threshold((uint8_t*)base + LOST_THRESH_D_OFF, 10.0, 0, 1);
-        patch_threshold((uint8_t*)base + PURE_THRESH_F_OFF, 0, 10.0f, 0);
-        patch_threshold((uint8_t*)base + FAR_THRESH_F_OFF, 0, 10.0f, 0);
-        patch_threshold((uint8_t*)base + LOST_THRESH_F_OFF, 0, 10.0f, 0);
-
-        auto_play_enabled = 1;
-        LOGI("AutoPlay: enabled (screen=%.0fx%.0f)", screen_w, screen_h);
-    } else if (!enabled && auto_play_enabled) {
-        if (note_update_trampoline) {
-            void *target = (uint8_t*)base + NOTE_UPDATE_FUNC_OFF;
-            remove_inline_hook(target, note_update_trampoline);
-            note_update_trampoline = NULL;
-        }
-
-        patch_threshold((uint8_t*)base + PURE_THRESH_D_OFF, 0.05, 0, 1);
-        patch_threshold((uint8_t*)base + FAR_THRESH_D_OFF, 0.1, 0, 1);
-        patch_threshold((uint8_t*)base + LOST_THRESH_D_OFF, 0.2, 0, 1);
-        patch_threshold((uint8_t*)base + PURE_THRESH_F_OFF, 0, 0.05f, 0);
-        patch_threshold((uint8_t*)base + FAR_THRESH_F_OFF, 0, 0.1f, 0);
-        patch_threshold((uint8_t*)base + LOST_THRESH_F_OFF, 0, 0.15f, 0);
-
-        auto_play_enabled = 0;
-        LOGI("AutoPlay: disabled");
-    }
+    LOGW("AutoPlay: disabled in this build (offsets not verified for current game version)");
+    auto_play_enabled = 0;
 }
 
 JNIEXPORT void Java_low_moe_MoliLogOverlay_nativeSetScreenSize(JNIEnv *env, jclass cls, jint width, jint height) {
     screen_w = (float)width;
     screen_h = (float)height;
     LOGI("Screen size: %dx%d", width, height);
+}
+
+JNIEXPORT void Java_low_moe_MoliLogOverlay_nativeSetTargetServerIp(JNIEnv *env, jclass cls, jstring ip) {
+    const char *cip = (*env)->GetStringUTFChars(env, ip, NULL);
+    if (cip) {
+        strncpy(g_target_ip, cip, sizeof(g_target_ip) - 1);
+        g_target_ip[sizeof(g_target_ip) - 1] = '\0';
+        (*env)->ReleaseStringUTFChars(env, ip, cip);
+        LOGI("Target server IP set: %s", g_target_ip);
+    }
 }
 
 JNIEXPORT void Java_low_moe_MoliLogOverlay_nativeInstallHooks(JNIEnv *env, jclass cls) {
@@ -586,63 +610,80 @@ JNIEXPORT void Java_low_moe_MoliLogOverlay_nativeInstallHooks(JNIEnv *env, jclas
 
     LOGI("=== Installing PLT Hooks ===");
 
-    if (!g_overlay_class) {
+    // Retry finding overlay class and appendLog method if not yet set
+    // (JNI_OnLoad might have failed to find them due to class loader timing)
+    if (!g_overlay_class || !g_append_log_method) {
         jclass local_cls = (*env)->FindClass(env, "low/moe/MoliLogOverlay");
         if (local_cls) {
-            g_overlay_class = (*env)->NewGlobalRef(env, local_cls);
-            g_append_log_method = (*env)->GetStaticMethodID(env, g_overlay_class, "appendLog", "(Ljava/lang/String;)V");
-            if (g_append_log_method) {
-                LOGI("appendLog method found!");
-            } else {
-                LOGE("appendLog method still not found!");
+            if (!g_overlay_class) {
+                g_overlay_class = (*env)->NewGlobalRef(env, local_cls);
             }
+            if (!g_append_log_method) {
+                (*env)->ExceptionClear(env);
+                g_append_log_method = (*env)->GetStaticMethodID(env, g_overlay_class, "appendLog", "(Ljava/lang/String;)V");
+                if (!g_append_log_method) {
+                    (*env)->ExceptionClear(env);
+                }
+            }
+        } else {
+            (*env)->ExceptionClear(env);
         }
+    }
+
+    // Diagnostic: send a test log directly to verify send_to_overlay works
+    {
+        char diag[128];
+        snprintf(diag, sizeof(diag), "overlay_setup: jvm=%p class=%p method=%p",
+                 (void*)g_jvm, (void*)g_overlay_class, (void*)g_append_log_method);
+        send_to_overlay("N", diag);
     }
 
     void *base = get_module_base("libcocos2dcpp.so");
     if (!base) {
-        LOGE("libcocos2dcpp.so still not found!");
+        send_to_overlay("N", "FATAL: libcocos2dcpp.so not found in /proc/self/maps");
         return;
     }
-    LOGI("libcocos2dcpp.so base: %p", base);
+    {
+        char diag[128];
+        snprintf(diag, sizeof(diag), "libcocos2dcpp.so base: %p", base);
+        send_to_overlay("N", diag);
+    }
 
-    if (plt_hook(base, "__android_log_print", hook_android_log_print, (void **)&orig_android_log_print) == 0)
-        LOGI("Hooked __android_log_print");
-    if (plt_hook(base, "connect", hook_connect, (void **)&orig_connect) == 0)
-        LOGI("Hooked connect");
-    if (plt_hook(base, "SSL_CTX_set_verify", hook_SSL_CTX_set_verify, (void **)&orig_SSL_CTX_set_verify) == 0)
-        LOGI("Hooked SSL_CTX_set_verify");
-    if (plt_hook(base, "X509_verify_cert", hook_X509_verify_cert, (void **)&orig_X509_verify_cert) == 0)
-        LOGI("Hooked X509_verify_cert");
-    if (plt_hook(base, "SSL_read", hook_SSL_read, (void **)&orig_SSL_read) == 0)
-        LOGI("Hooked SSL_read");
-    if (plt_hook(base, "SSL_write", hook_SSL_write, (void **)&orig_SSL_write) == 0)
-        LOGI("Hooked SSL_write");
-    if (plt_hook(base, "send", hook_send, (void **)&orig_send) == 0)
-        LOGI("Hooked send");
-    if (plt_hook(base, "recv", hook_recv, (void **)&orig_recv) == 0)
-        LOGI("Hooked recv");
-    if (plt_hook(base, "open", hook_open, (void **)&orig_open) == 0)
-        LOGI("Hooked open");
-    if (plt_hook(base, "fopen", hook_fopen, (void **)&orig_fopen) == 0)
-        LOGI("Hooked fopen");
-    if (plt_hook(base, "dlopen", hook_dlopen, (void **)&orig_dlopen) == 0)
-        LOGI("Hooked dlopen");
-    if (plt_hook(base, "getaddrinfo", hook_getaddrinfo, (void **)&orig_getaddrinfo) == 0)
-        LOGI("Hooked getaddrinfo");
-    if (plt_hook(base, "glEnable", hook_glEnable, (void **)&orig_glEnable) == 0)
-        LOGI("Hooked glEnable");
-    if (plt_hook(base, "glDisable", hook_glDisable, (void **)&orig_glDisable) == 0)
-        LOGI("Hooked glDisable");
-    if (plt_hook(base, "glDepthMask", hook_glDepthMask, (void **)&orig_glDepthMask) == 0)
-        LOGI("Hooked glDepthMask");
-    if (plt_hook(base, "glDepthFunc", hook_glDepthFunc, (void **)&orig_glDepthFunc) == 0)
-        LOGI("Hooked glDepthFunc");
-    if (plt_hook(base, "glBlendFunc", hook_glBlendFunc, (void **)&orig_glBlendFunc) == 0)
-        LOGI("Hooked glBlendFunc");
+    int hook_ok_count = 0;
+    int hook_fail_count = 0;
+    if (plt_hook(base, "__android_log_print", hook_android_log_print, (void **)&orig_android_log_print) == 0) hook_ok_count++; else hook_fail_count++;
+    if (plt_hook(base, "connect", hook_connect, (void **)&orig_connect) == 0) hook_ok_count++; else hook_fail_count++;
+    if (plt_hook(base, "SSL_CTX_set_verify", hook_SSL_CTX_set_verify, (void **)&orig_SSL_CTX_set_verify) == 0) hook_ok_count++; else hook_fail_count++;
+    if (plt_hook(base, "X509_verify_cert", hook_X509_verify_cert, (void **)&orig_X509_verify_cert) == 0) hook_ok_count++; else hook_fail_count++;
+    if (plt_hook(base, "SSL_read", hook_SSL_read, (void **)&orig_SSL_read) == 0) hook_ok_count++; else hook_fail_count++;
+    if (plt_hook(base, "SSL_write", hook_SSL_write, (void **)&orig_SSL_write) == 0) hook_ok_count++; else hook_fail_count++;
+    if (plt_hook(base, "send", hook_send, (void **)&orig_send) == 0) hook_ok_count++; else hook_fail_count++;
+    if (plt_hook(base, "recv", hook_recv, (void **)&orig_recv) == 0) hook_ok_count++; else hook_fail_count++;
+    if (plt_hook(base, "open", hook_open, (void **)&orig_open) == 0) hook_ok_count++; else hook_fail_count++;
+    if (plt_hook(base, "fopen", hook_fopen, (void **)&orig_fopen) == 0) hook_ok_count++; else hook_fail_count++;
+    if (plt_hook(base, "dlopen", hook_dlopen, (void **)&orig_dlopen) == 0) hook_ok_count++; else hook_fail_count++;
+    if (plt_hook(base, "getaddrinfo", hook_getaddrinfo, (void **)&orig_getaddrinfo) == 0) hook_ok_count++; else hook_fail_count++;
+    if (plt_hook(base, "glEnable", hook_glEnable, (void **)&orig_glEnable) == 0) hook_ok_count++; else hook_fail_count++;
+    if (plt_hook(base, "glDisable", hook_glDisable, (void **)&orig_glDisable) == 0) hook_ok_count++; else hook_fail_count++;
+    if (plt_hook(base, "glDepthMask", hook_glDepthMask, (void **)&orig_glDepthMask) == 0) hook_ok_count++; else hook_fail_count++;
+    if (plt_hook(base, "glDepthFunc", hook_glDepthFunc, (void **)&orig_glDepthFunc) == 0) hook_ok_count++; else hook_fail_count++;
+    if (plt_hook(base, "glBlendFunc", hook_glBlendFunc, (void **)&orig_glBlendFunc) == 0) hook_ok_count++; else hook_fail_count++;
 
     g_hooks_installed = 1;
     LOGI("=== PLT Hooks installed (17 hooks) ===");
+
+    // Summary: report hook success/failure count
+    {
+        char diag[256];
+        snprintf(diag, sizeof(diag), "=== Hooks: %d OK, %d FAIL ===",
+                 hook_ok_count, hook_fail_count);
+        send_to_overlay("N", diag);
+        snprintf(diag, sizeof(diag), "ptrs: log=%p connect=%p dns=%p ssl=%p x509=%p",
+                 (void*)orig_android_log_print, (void*)orig_connect,
+                 (void*)orig_getaddrinfo, (void*)orig_SSL_CTX_set_verify,
+                 (void*)orig_X509_verify_cert);
+        send_to_overlay("N", diag);
+    }
 }
 
 JNIEXPORT jint JNI_OnLoad(JavaVM *vm, void *reserved) {
@@ -662,8 +703,9 @@ JNIEXPORT jint JNI_OnLoad(JavaVM *vm, void *reserved) {
             {"nativeSetWallhack", "(Z)V", (void *)Java_low_moe_MoliLogOverlay_nativeSetWallhack},
             {"nativeSetPureJudge", "(Z)V", (void *)Java_low_moe_MoliLogOverlay_nativeSetPureJudge},
             {"nativeSetScreenSize", "(II)V", (void *)Java_low_moe_MoliLogOverlay_nativeSetScreenSize},
+            {"nativeSetTargetServerIp", "(Ljava/lang/String;)V", (void *)Java_low_moe_MoliLogOverlay_nativeSetTargetServerIp},
         };
-        if ((*env)->RegisterNatives(env, cls, methods, 4) != 0) {
+        if ((*env)->RegisterNatives(env, cls, methods, 5) != 0) {
             LOGE("RegisterNatives failed");
         } else {
             LOGI("nativeInstallHooks registered");

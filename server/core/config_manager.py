@@ -12,8 +12,8 @@ class Config:
 
     SONG_FILE_HASH_PRE_CALCULATE = True
 
-    GAME_API_PREFIX = ['/arghena/71', '/arghena/72']  # str | list[str]
-    OLD_GAME_API_PREFIX = ['/coldwind/35', '/join/21', '/']  # str | list[str]
+    GAME_API_PREFIX = ['/', '/steeptennis/40', '/arghena/71', '/arghena/72']  # str | list[str]
+    OLD_GAME_API_PREFIX = ['/coldwind/35', '/join/21']  # str | list[str]
 
     ALLOW_APPVERSION = []  # list[str]
 
@@ -69,6 +69,7 @@ class Config:
     ALLOW_WARNING_LOG = False
 
     DEFAULT_MEMORIES = 0
+    DEFAULT_FRAGMENT = 0
 
     UPDATE_WITH_NEW_CHARACTER_DATA = True
 
@@ -77,6 +78,8 @@ class Config:
     WORLD_SCENERY_FULL_UNLOCK = True
 
     SAVE_FULL_UNLOCK = False
+    PACK_FULL_UNLOCK = False
+    SINGLE_FULL_UNLOCK = False
 
     ALLOW_SELF_ACCOUNT_DELETE = False
 
