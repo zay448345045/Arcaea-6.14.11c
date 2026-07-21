@@ -39,7 +39,7 @@ moli_log:
   # 编译模式 / Build mode
   # prebuilt: 使用预编译 SO / Use prebuilt SO
   # build: 现场编译（需要 NDK）/ Build on-the-fly (requires NDK)
-  build_mode: "build"
+  build_mode: "prebuilt"
   ndk_path: "D:\\AndroidSDK\\ndk\\28.0.13004108"
   android_jar: "D:\\AndroidSDK\\platforms\\android-34\\android.jar"
 
