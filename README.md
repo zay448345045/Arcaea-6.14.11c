@@ -20,11 +20,13 @@
 
 ### 悬浮窗权限
 
-安装 Patch 后的 APK 后，需要**手动授予**悬浮窗权限：
+~~安装 Patch 后的 APK 后，需要**手动授予**悬浮窗权限：~~
 
-> 设置 → 应用 → Arcaea → 悬浮窗权限 → 开启
+~~设置 → 应用 → Arcaea → 悬浮窗权限 → 开启~~
 
-如果未授予悬浮窗权限，MoliLog 浮窗将无法显示。
+~~如果未授予悬浮窗权限，MoliLog 浮窗将无法显示。~~
+
+> new ver fix.
 
 ### 开源声明
 
@@ -209,11 +211,13 @@ This project is for educational and research purposes only. Commercial use is pr
 
 ### Overlay Permission
 
-After installing the patched APK, you must **manually grant** the overlay permission:
+~~After installing the patched APK, you must **manually grant** the overlay permission:~~
 
-> Settings → Apps → Arcaea → Display over other apps → Allow
+~~Settings → Apps → Arcaea → Display over other apps → Allow~~
 
-Without this permission, the MoliLog overlay will not be visible.
+~~Without this permission, the MoliLog overlay will not be visible.~~
+
+> new ver fix.
 
 ### Open Source Declaration
 
