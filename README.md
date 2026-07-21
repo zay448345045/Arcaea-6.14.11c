@@ -3,6 +3,8 @@
 ![](./pic/1.png)
 ![](./pic/2.jpg)
 
+还在建设中，搞好了我会发 Release
+
 [中文](#中文) | [English](#english)
 
 ---
